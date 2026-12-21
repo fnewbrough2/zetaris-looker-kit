@@ -1,0 +1,19 @@
+{
+  "timeZone": "Etc/UTC",
+  "dependencies": {},
+  "exceptionLogging": "STACKDRIVER",
+  "runtimeVersion": "V8",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/script.external_request"
+  ],
+  "dataStudio": {
+    "name": "Zetaris Data Virtualization",
+    "logoUrl": "https://www.zetaris.com/favicon.ico",
+    "company": "Zetaris Community Connector",
+    "companyUrl": "https://www.zetaris.com",
+    "addonUrl": "https://www.zetaris.com",
+    "supportUrl": "https://kbase.zetaris.com",
+    "description": "Query enterprise data in place across 88 connectors through Zetaris Unified Semantic Layer and Query Director.",
+    "sources": ["ZETARIS"]
+  }
+}

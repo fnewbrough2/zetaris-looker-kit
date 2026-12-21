@@ -1,0 +1,17 @@
+services:
+  zetaris-pgwire:
+    build: .
+    container_name: zetaris-pgwire
+    ports:
+      - "${PGWIRE_PORT:-5432}:5432"
+    environment:
+      ZETARIS_URL: ${ZETARIS_URL:-http://host.docker.internal:3000}
+      ZETARIS_ORG_ID: ${ZETARIS_ORG_ID:-}
+      ZETARIS_CATALOG_ROOT: ${ZETARIS_CATALOG_ROOT:-lightning.metastore}
+      PGWIRE_HOST: 0.0.0.0
+      PGWIRE_PORT: 5432
+      PGWIRE_ALLOW_INSECURE_TLS: ${PGWIRE_ALLOW_INSECURE_TLS:-false}
+      PGWIRE_LOG_LEVEL: ${PGWIRE_LOG_LEVEL:-INFO}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
