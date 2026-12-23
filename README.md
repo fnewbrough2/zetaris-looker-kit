@@ -65,7 +65,7 @@ See [`pgwire-proxy/README.md`](pgwire-proxy/README.md) for TLS, Looker-hosted, a
 
 ## Verification & Tests
 
-Run the full automated test suite (no live Zetaris instance required — uses a real local mock Zetaris 2.4.x HTTP server and real TCP PostgreSQL v3 wire tests):
+Run the full automated test suite (no live Zetaris instance required — uses a real local mock Zetaris 2.4.x HTTP server and real TCP PostgreSQL v3 wire tests). Secret scanning, lint, and config checks are listed in [`AGENTS.md`](AGENTS.md).
 
 ```bash
 python3 -m py_compile pgwire-proxy/zetaris_pgwire/*.py tests/*.py

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import shutil
@@ -147,10 +148,8 @@ class PgWireTestClient:
         self.sock = socket.create_connection((host, port), timeout=5)
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(OSError):
             self.sock.sendall(b"X" + struct.pack("!I", 4))
-        except Exception:
-            pass
         self.sock.close()
 
     def _recv_exact(self, n: int) -> bytes:
@@ -176,7 +175,7 @@ class PgWireTestClient:
         assert ssl_resp == b"N"
 
         # Send StartupMessage v3.0
-        kv = f"user\x00{user}\x00database\x00{database}\x00\x00".encode("utf-8")
+        kv = f"user\x00{user}\x00database\x00{database}\x00\x00".encode()
         self.sock.sendall(struct.pack("!II", 8 + len(kv), 196608) + kv)
 
         # Expect AuthenticationCleartextPassword (R, 3)
@@ -417,6 +416,7 @@ def test_real_psql_client_smoke(running_proxy) -> None:
             "-c",
             'SELECT "region", SUM("revenue"::numeric) FROM "sales"."quarterly_metrics" GROUP BY 1 LIMIT 10',
         ],
+        check=False,
         env=env,
         capture_output=True,
         text=True,

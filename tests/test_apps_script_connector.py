@@ -54,10 +54,14 @@ def test_code_gs_passes_node_syntax_check() -> None:
     node = shutil.which("node")
     if not node:
         pytest.skip("node not installed")
-    # Pass source via stdin with --check using a temporary js check via node -e vm.Script
-    src = CODE_PATH.read_text(encoding="utf-8")
     proc = subprocess.run(
-        [node, "-e", "const vm=require('vm'); const fs=require('fs'); new vm.Script(fs.readFileSync(process.argv[1],'utf8'));", str(CODE_PATH)],
+        [
+            node,
+            "-e",
+            "const vm=require('vm'); const fs=require('fs'); new vm.Script(fs.readFileSync(process.argv[1],'utf8'));",
+            str(CODE_PATH),
+        ],
+        check=False,
         capture_output=True,
         text=True,
         timeout=10,

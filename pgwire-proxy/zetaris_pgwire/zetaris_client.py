@@ -97,7 +97,7 @@ class ZetarisClient:
             raw = exc.read(4096).decode("utf-8", "replace")
             try:
                 parsed = json.loads(raw)
-            except Exception:
+            except json.JSONDecodeError:
                 parsed = raw
             return exc.code, parsed
         except URLError as exc:

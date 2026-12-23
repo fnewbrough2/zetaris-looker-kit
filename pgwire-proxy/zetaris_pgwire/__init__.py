@@ -2,6 +2,7 @@
 
 __version__ = "0.1.0"
 
+from .sql_translator import check_read_only, translate_pg_to_zetaris
 from .zetaris_client import (
     QueryResult,
     ZetarisAuthError,
@@ -9,15 +10,14 @@ from .zetaris_client import (
     ZetarisQueryError,
     ZetarisReadOnlyError,
 )
-from .sql_translator import check_read_only, translate_pg_to_zetaris
 
 __all__ = [
-    "__version__",
     "QueryResult",
     "ZetarisAuthError",
     "ZetarisClient",
     "ZetarisQueryError",
     "ZetarisReadOnlyError",
+    "__version__",
     "check_read_only",
     "translate_pg_to_zetaris",
 ]
