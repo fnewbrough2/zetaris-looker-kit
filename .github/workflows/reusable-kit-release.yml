@@ -1,0 +1,92 @@
+name: Reusable kit release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Existing v* git tag to publish. v0.1.0 is refused."
+        required: true
+        type: string
+      artifact_name:
+        description: "Archive base name. Letters, numbers, dots, underscores, and hyphens only."
+        required: false
+        type: string
+        default: zetaris-looker-kit
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag }}
+
+      - name: Guard tag and package archives
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9A-Za-z._+-]+$ ]]; then
+            echo "Refusing tag that does not match v*: $RELEASE_TAG"
+            exit 1
+          fi
+          if [[ "$RELEASE_TAG" == "v0.1.0" ]]; then
+            echo "v0.1.0 is a published release and must not be retagged or republished."
+            exit 1
+          fi
+          if [[ ! "$ARTIFACT_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "Refusing artifact name: $ARTIFACT_NAME"
+            exit 1
+          fi
+
+          tag_sha="$(git rev-parse "refs/tags/${RELEASE_TAG}^{}")"
+          head_sha="$(git rev-parse HEAD)"
+          if [[ "$tag_sha" != "$head_sha" ]]; then
+            echo "HEAD $head_sha does not match tag $RELEASE_TAG ($tag_sha)."
+            exit 1
+          fi
+
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; refusing to replace it."
+            exit 1
+          fi
+
+          prefix="${ARTIFACT_NAME}-${RELEASE_TAG}/"
+          mkdir -p dist
+          git archive --format=tar.gz --prefix="$prefix" -o "dist/${ARTIFACT_NAME}-${RELEASE_TAG}.tar.gz" HEAD
+          git archive --format=zip --prefix="$prefix" -o "dist/${ARTIFACT_NAME}-${RELEASE_TAG}.zip" HEAD
+          (
+            cd dist
+            sha256sum "${ARTIFACT_NAME}-${RELEASE_TAG}.tar.gz" "${ARTIFACT_NAME}-${RELEASE_TAG}.zip" > SHA256SUMS
+          )
+          echo "Packaged ${RELEASE_TAG}"
+          cat dist/SHA256SUMS
+
+      - name: Publish GitHub Release
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$RELEASE_TAG" == "v0.1.0" ]]; then
+            echo "v0.1.0 is a published release and must not be retagged or republished."
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" \
+            "dist/${ARTIFACT_NAME}-${RELEASE_TAG}.tar.gz" \
+            "dist/${ARTIFACT_NAME}-${RELEASE_TAG}.zip" \
+            dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "${ARTIFACT_NAME} ${RELEASE_TAG}" \
+            --verify-tag \
+            --generate-notes

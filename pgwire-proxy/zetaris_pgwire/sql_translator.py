@@ -115,7 +115,7 @@ def check_read_only(sql: str) -> None:
         if re.search(
             r"\b(INSERT\s+INTO|UPDATE\s+\S+\s+SET|DELETE\s+FROM|DROP\s+TABLE)\b",
             code_only,
-            re.I,
+            re.IGNORECASE,
         ):
             raise ReadOnlyViolationError(
                 "Mutating CTE statement is blocked: Zetaris pgwire proxy is read-only."
@@ -209,7 +209,7 @@ def handle_session_command(sql: str, session_state: dict[str, str]) -> LocalResp
         m_tz = re.match(
             r"^SET\s+(?:SESSION\s+)?TIME\s*ZONE\s+(?:(?:TO|=)\s*)?['\" ]?([^'\";]+)['\" ]?$",
             cleaned,
-            re.I,
+            re.IGNORECASE,
         )
         if m_tz:
             session_state["TimeZone"] = m_tz.group(1).strip()
@@ -273,42 +273,42 @@ def handle_session_command(sql: str, session_state: dict[str, str]) -> LocalResp
             rows=[["public"]],
         )
 
-    if re.match(r"^SELECT\s+VERSION\s*\(\s*\)(?:\s+AS\s+\w+)?$", cleaned, re.I):
+    if re.match(r"^SELECT\s+VERSION\s*\(\s*\)(?:\s+AS\s+\w+)?$", cleaned, re.IGNORECASE):
         return LocalResponse(
             tag="SELECT 1",
             headers=["version"],
             types=["string"],
             rows=[["PostgreSQL 15.0 (Zetaris pgwire proxy)"]],
         )
-    if re.match(r"^SELECT\s+CURRENT_DATABASE\s*\(\s*\)(?:\s+AS\s+\w+)?$", cleaned, re.I):
+    if re.match(r"^SELECT\s+CURRENT_DATABASE\s*\(\s*\)(?:\s+AS\s+\w+)?$", cleaned, re.IGNORECASE):
         return LocalResponse(
             tag="SELECT 1",
             headers=["current_database"],
             types=["string"],
             rows=[[session_state.get("database", "zetaris")]],
         )
-    if re.match(r"^SELECT\s+CURRENT_SCHEMA\s*\(\s*\)(?:\s+AS\s+\w+)?$", cleaned, re.I):
+    if re.match(r"^SELECT\s+CURRENT_SCHEMA\s*\(\s*\)(?:\s+AS\s+\w+)?$", cleaned, re.IGNORECASE):
         return LocalResponse(
             tag="SELECT 1",
             headers=["current_schema"],
             types=["string"],
             rows=[["public"]],
         )
-    if re.match(r"^SELECT\s+CURRENT_SCHEMAS\s*\(\s*(?:TRUE|FALSE)?\s*\)(?:\s+AS\s+\w+)?$", cleaned, re.I):
+    if re.match(r"^SELECT\s+CURRENT_SCHEMAS\s*\(\s*(?:TRUE|FALSE)?\s*\)(?:\s+AS\s+\w+)?$", cleaned, re.IGNORECASE):
         return LocalResponse(
             tag="SELECT 1",
             headers=["current_schemas"],
             types=["string"],
             rows=[["{public}"]],
         )
-    if re.match(r"^SELECT\s+(?:CURRENT_USER|SESSION_USER)(?:\s+AS\s+\w+)?$", cleaned, re.I):
+    if re.match(r"^SELECT\s+(?:CURRENT_USER|SESSION_USER)(?:\s+AS\s+\w+)?$", cleaned, re.IGNORECASE):
         return LocalResponse(
             tag="SELECT 1",
             headers=["current_user"],
             types=["string"],
             rows=[[session_state.get("user", "zetaris")]],
         )
-    m_ping = re.match(r'^SELECT\s+1(?:\s+AS\s+["\x60]?([A-Za-z_][A-Za-z0-9_]*)["\x60]?)?$', cleaned, re.I)
+    m_ping = re.match(r'^SELECT\s+1(?:\s+AS\s+["\x60]?([A-Za-z_][A-Za-z0-9_]*)["\x60]?)?$', cleaned, re.IGNORECASE)
     if m_ping:
         alias = m_ping.group(1) or "?column?"
         return LocalResponse(
@@ -357,7 +357,7 @@ def _rewrite_casts(sql: str) -> str:
         r"|(?:numeric|decimal|varchar|char|character)\s*\([^)]+\)"
         r"|[A-Za-z_][A-Za-z0-9_]*"
         r")",
-        re.I,
+        re.IGNORECASE,
     )
 
     while True:
@@ -405,7 +405,7 @@ def _rewrite_casts(sql: str) -> str:
 
 def _rewrite_extract_epoch(sql: str) -> str:
     """Rewrite EXTRACT(EPOCH FROM <expr>) -> UNIX_TIMESTAMP(<expr>)."""
-    pat = re.compile(r"\bEXTRACT\s*\(\s*EPOCH\s+FROM\s+", re.I)
+    pat = re.compile(r"\bEXTRACT\s*\(\s*EPOCH\s+FROM\s+", re.IGNORECASE)
     out = sql
     while True:
         m = pat.search(out)
@@ -438,7 +438,7 @@ def _rewrite_at_time_zone(sql: str) -> str:
     """Rewrite <expr> AT TIME ZONE '<tz>' -> FROM_UTC_TIMESTAMP(<expr>, '<tz>')."""
     pat = re.compile(
         r"((?:\x60[^\x60]+\x60(?:\.\x60[^\x60]+\x60)*|[A-Za-z_][A-Za-z0-9_.]*(?:\([^()]*\))?))\s+AT\s+TIME\s+ZONE\s+('[^']+')",
-        re.I,
+        re.IGNORECASE,
     )
     return pat.sub(r"FROM_UTC_TIMESTAMP(\1, \2)", sql)
 
@@ -458,7 +458,7 @@ def _rewrite_ilike(sql: str) -> str:
 
     pat = re.compile(
         r"((?:\x60[^\x60]+\x60(?:\.\x60[^\x60]+\x60)*|[A-Za-z_][A-Za-z0-9_.]*))\s+(NOT\s+)?ILIKE\s+(__ZPG_STR_\d+__|(?:\x60[^\x60]+\x60|[A-Za-z_][A-Za-z0-9_.]*))",
-        re.I,
+        re.IGNORECASE,
     )
 
     def _repl(m: re.Match[str]) -> str:
@@ -496,12 +496,12 @@ def translate_pg_to_zetaris(sql: str) -> str:
             else:
                 converted.append(f"{bt}{inner}{bt}")
         elif kind == "code":
-            c = re.sub(r"\bNOW\s*\(\s*\)", "CURRENT_TIMESTAMP()", text, flags=re.I)
+            c = re.sub(r"\bNOW\s*\(\s*\)", "CURRENT_TIMESTAMP()", text, flags=re.IGNORECASE)
             c = re.sub(
                 r"\bFETCH\s+(?:FIRST|NEXT)\s+(\d+)\s+ROWS?\s+ONLY\b",
                 r"LIMIT \1",
                 c,
-                flags=re.I,
+                flags=re.IGNORECASE,
             )
             converted.append(c)
         else:

@@ -12,7 +12,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .catalog import (
-    CatalogEmulator,
     PG_OID_BOOL,
     PG_OID_DATE,
     PG_OID_FLOAT8,
@@ -20,6 +19,7 @@ from .catalog import (
     PG_OID_INT8,
     PG_OID_TEXT,
     PG_OID_TIMESTAMP,
+    CatalogEmulator,
     is_catalog_query,
     spark_type_to_pg,
 )
@@ -38,6 +38,19 @@ from .zetaris_client import (
 )
 
 LOGGER = logging.getLogger("zetaris_pgwire")
+
+# Concrete faults at the wire boundary. CancelledError and system exits stay uncaught.
+_HANDLED_CLIENT_ERRORS = (
+    AttributeError,
+    IndexError,
+    KeyError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    UnicodeError,
+    ValueError,
+    struct.error,
+)
 
 SSL_REQUEST_CODE = 80877103
 CANCEL_REQUEST_CODE = 80877102
@@ -383,14 +396,14 @@ class PgWireServer:
                 else:
                     writer.write(_msg_error("ERROR", "0A000", f"Unsupported message type: {mtype!r}"))
                     await writer.drain()
-        except Exception as exc:
+        except _HANDLED_CLIENT_ERRORS as exc:
             LOGGER.debug("Client %s disconnected with error: %s", peer, exc)
         finally:
             writer.close()
             try:
                 await writer.wait_closed()
-            except Exception:
-                pass
+            except (OSError, RuntimeError) as exc:
+                LOGGER.debug("Error while closing client %s: %s", peer, exc)
 
     async def _read_startup(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -522,7 +535,7 @@ class PgWireServer:
             return _msg_error("ERROR", "28P01", str(exc))
         except ZetarisQueryError as exc:
             return _msg_error("ERROR", "42601", str(exc))
-        except Exception as exc:
+        except _HANDLED_CLIENT_ERRORS as exc:
             return _msg_error("ERROR", "08006", f"Proxy error: {exc}")
 
     async def _run_simple_query(
@@ -553,5 +566,5 @@ class PgWireServer:
             writer.write(_msg_error("ERROR", "28P01", str(exc)))
         except ZetarisQueryError as exc:
             writer.write(_msg_error("ERROR", "42601", str(exc)))
-        except Exception as exc:
+        except _HANDLED_CLIENT_ERRORS as exc:
             writer.write(_msg_error("ERROR", "08006", f"Proxy error: {exc}"))

@@ -3,10 +3,20 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 from typing import Any
 
-from .zetaris_client import QueryResult, ZetarisClient
+from .zetaris_client import (
+    QueryResult,
+    ZetarisAuthError,
+    ZetarisClient,
+    ZetarisQueryError,
+    ZetarisReadOnlyError,
+)
+
+LOGGER = logging.getLogger("zetaris_pgwire.catalog")
+_CATALOG_ERRORS = (ZetarisAuthError, ZetarisQueryError, ZetarisReadOnlyError)
 
 PG_OID_BOOL = 16
 PG_OID_INT8 = 20
@@ -45,7 +55,7 @@ _SPARK_TO_PG_TYPE: dict[str, tuple[str, int]] = {
 _CATALOG_PATTERNS = re.compile(
     r"\b(information_schema\.(?:schemata|tables|columns)"
     r"|(?:pg_catalog\.)?(?:pg_namespace|pg_class|pg_attribute|pg_type|pg_database))\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 # Zetaris API returns a 3-letter acronym for Unified Semantic Layer container nodes
@@ -68,14 +78,14 @@ def is_catalog_query(sql: str) -> bool:
 
 def _extract_filter(sql: str, column_names: tuple[str, ...]) -> str | None:
     for col in column_names:
-        m = re.search(rf"\b{col}\s*=\s*'([^']+)'", sql, re.I)
+        m = re.search(rf"\b{col}\s*=\s*'([^']+)'", sql, re.IGNORECASE)
         if m:
             return m.group(1)
     return None
 
 
 def _apply_limit(sql: str, rows: list[list[Any]]) -> list[list[Any]]:
-    m = re.search(r"\bLIMIT\s+(\d+)\b", sql, re.I)
+    m = re.search(r"\bLIMIT\s+(\d+)\b", sql, re.IGNORECASE)
     if m:
         return rows[: int(m.group(1))]
     return rows
@@ -101,11 +111,12 @@ class CatalogEmulator:
         for stmt in ("SHOW DATASOURCES", "SHOW LIGHTNING DATABASES"):
             try:
                 res = client.run_query(stmt, limit=500)
+            except _CATALOG_ERRORS as exc:
+                LOGGER.debug("Schema discovery skipped %s: %s", stmt, exc)
+            else:
                 for row in res.rows:
                     if row and row[0]:
                         add(str(row[0]))
-            except Exception:
-                continue
 
         self._walk_namespaces(client, self.catalog_root, 0, add)
         return schemas
@@ -113,7 +124,8 @@ class CatalogEmulator:
     def _walk_namespaces(self, client: ZetarisClient, ns: str, depth: int, add: Any) -> None:
         try:
             res = client.run_query(f"SHOW NAMESPACES OR TABLES IN {ns}", limit=500)
-        except Exception:
+        except _CATALOG_ERRORS as exc:
+            LOGGER.debug("Namespace walk skipped %s: %s", ns, exc)
             return
         kinds = [str(r[1]).lower() if len(r) > 1 and r[1] is not None else "" for r in res.rows]
         if any(k in ("table", "view") for k in kinds):
@@ -129,7 +141,8 @@ class CatalogEmulator:
         if schema.lower().startswith("lightning."):
             try:
                 res = client.run_query(f"SHOW NAMESPACES OR TABLES IN {schema}", limit=500)
-            except Exception:
+            except _CATALOG_ERRORS as exc:
+                LOGGER.debug("Table discovery skipped %s: %s", schema, exc)
                 return []
             out: list[tuple[str, str]] = []
             for row in res.rows:
@@ -142,7 +155,8 @@ class CatalogEmulator:
 
         try:
             res = client.run_query(f"SHOW TABLES IN {schema}", limit=500)
-        except Exception:
+        except _CATALOG_ERRORS as exc:
+            LOGGER.debug("Table discovery skipped %s: %s", schema, exc)
             return []
         out = []
         prefix = schema.lower() + "."
@@ -159,7 +173,8 @@ class CatalogEmulator:
         full = f"{schema}.{table}" if schema else table
         try:
             res = client.run_query(f"DESCRIBE {full}", limit=500)
-        except Exception:
+        except _CATALOG_ERRORS as exc:
+            LOGGER.debug("Column discovery skipped %s: %s", full, exc)
             return []
         cols: list[tuple[str, str]] = []
         for row in res.rows:
